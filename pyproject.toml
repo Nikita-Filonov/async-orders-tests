@@ -1,0 +1,36 @@
+[project]
+name = "async-orders-tests"
+version = "1.0.0"
+description = "HTTP and Kafka integration tests for Async Orders Lab"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "allure-pytest>=2.15,<3",
+    "confluent-kafka>=2.16,<3",
+    "faker>=37",
+    "httpx>=0.28,<1",
+    "pydantic>=2.11,<3",
+    "pydantic-settings>=2.9,<3",
+    "pytest>=8.4,<10",
+    "pytest-xdist>=3.7,<4",
+]
+
+[dependency-groups]
+dev = ["ruff>=0.11", "mypy>=1.18,<3"]
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["."]
+plugins = ["pydantic.mypy"]
+disallow_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+
+[[tool.mypy.overrides]]
+module = ["allure.*", "confluent_kafka.*"]
+ignore_missing_imports = true
