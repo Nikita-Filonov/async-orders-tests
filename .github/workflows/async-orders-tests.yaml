@@ -1,0 +1,158 @@
+name: Async Orders Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      marker:
+        description: Select pytest marker
+        type: choice
+        default: regression
+        required: true
+        options:
+          - regression
+          - integration
+          - e2e
+          - orders
+          - warehouse
+          - producing
+          - consuming
+          - processing
+          - idempotency
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.marker || 'regression' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  quality:
+    name: Check code quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+
+      - name: Lint
+        run: uv run --locked ruff check .
+
+      - name: Check formatting
+        run: uv run --locked ruff format --check .
+
+      - name: Check types
+        run: uv run --locked mypy
+
+  run-tests:
+    name: Run order tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      results-id: ${{ steps.results.outputs.artifact-id }}
+    env:
+      COMPOSE_FILE: lab/docker-compose.yaml
+
+    steps:
+      - name: Checkout autotests
+        uses: actions/checkout@v7
+
+      - name: Checkout Async Orders Lab
+        uses: actions/checkout@v7
+        with:
+          repository: Nikita-Filonov/async-orders-lab
+          ref: 2d8e1516f91ac68bfef1909bd952eb1cc13974b9
+          path: lab
+          persist-credentials: false
+
+      - name: Setup uv and Python
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+
+      - name: Start Orders and Warehouse
+        id: lab
+        run: |
+          docker compose up --build --wait --wait-timeout 120 \
+            http-orders http-warehouse kafka-orders kafka-warehouse
+
+      - name: Run tests
+        env:
+          MARKER: ${{ inputs.marker || 'regression' }}
+        run: uv run --locked --no-dev pytest -n 4 -m "$MARKER" --alluredir=allure-results
+
+      - name: Collect service logs
+        if: failure() && steps.lab.outcome != 'skipped'
+        run: docker compose logs --no-color > lab.log
+
+      - name: Stop test services
+        if: always() && steps.lab.outcome != 'skipped'
+        run: docker compose down --volumes
+
+      - name: Upload service logs
+        if: failure() && hashFiles('lab.log') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: lab-logs
+          path: lab.log
+
+      - name: Upload Allure results
+        id: results
+        if: ${{ !cancelled() && hashFiles('allure-results/*-result.json') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: allure-results
+          path: allure-results
+
+  publish-report:
+    name: Publish Allure report
+    needs: run-tests
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || inputs.marker == 'regression') &&
+      needs.run-tests.outputs.results-id != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Download Allure results
+        uses: actions/download-artifact@v8
+        with:
+          name: allure-results
+          path: allure-results
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - name: Install Allure Report
+        run: npm install --global allure@3.14.3
+
+      - name: Generate Allure report
+        run: allure awesome allure-results --output allure-report
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: allure-report
+
+      - name: Deploy Allure report
+        id: deployment
+        uses: actions/deploy-pages@v5

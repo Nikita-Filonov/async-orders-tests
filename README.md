@@ -1,5 +1,8 @@
 # Async Orders Tests
 
+[![Async Orders Tests](https://github.com/Nikita-Filonov/async-orders-tests/actions/workflows/async-orders-tests.yaml/badge.svg?branch=main)](https://github.com/Nikita-Filonov/async-orders-tests/actions/workflows/async-orders-tests.yaml)
+[![Allure Report](https://img.shields.io/badge/Allure-Report-8C52FF)](https://nikita-filonov.github.io/async-orders-tests/)
+
 HTTP and Kafka tests for [Async Orders Lab](https://github.com/Nikita-Filonov/async-orders-lab).
 
 ## Quick start
@@ -49,7 +52,15 @@ uv run pytest -m e2e
 - Replay tests [wait for Warehouse to commit past the replay offset](workflows/offsets.py).
   Reading stock earlier could miss a second deduction.
 
-## Allure report (CLI 3)
+## GitHub Actions
+
+The [workflow](.github/workflows/async-orders-tests.yaml) runs the full suite on pull requests and pushes
+to `main`. Use **Run workflow** to select a pytest marker. Each run starts a fresh copy of the lab.
+
+Full runs on `main` publish the [Allure report](https://nikita-filonov.github.io/async-orders-tests/)
+even when tests fail. Download `allure-results` from the run artifacts, or `lab-logs` if startup or tests fail.
+
+## Local Allure report (CLI 3)
 
 ```bash
 uv run pytest --alluredir=allure-results --clean-alluredir
